@@ -22,7 +22,7 @@ public static class SwordArtText
         }
     }
 
-    public static string TotalScore => IsChinese ? "锻刃大赛 总积分" : "Sword Contest Score";
+    public static string TotalScore => IsChinese ? "锻刀大赛 总积分" : "Sword Contest Score";
 
     public static string CurrentScore => IsChinese ? "当前总分" : "Current Score";
 
@@ -32,7 +32,7 @@ public static class SwordArtText
 
     public static string CombatCount => IsChinese ? "战斗场次" : "Combats";
 
-    public static string LeaderboardTitle => IsChinese ? "锻刃大赛 排行榜" : "Sword Contest Ranking";
+    public static string LeaderboardTitle => IsChinese ? "锻刀大赛 排行榜" : "Sword Contest Ranking";
 
     public static string LocalPlayerSuffix => IsChinese ? "（你）" : " (you)";
 

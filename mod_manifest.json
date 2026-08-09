@@ -1,6 +1,6 @@
 {
   "id": "sts2swordart",
-  "name": "锻刃大赛 (SwordArt)",
+  "name": "锻刀大赛 (SwordArt)",
   "author": "iRyougi",
   "description": "统计储君的锻造峰值与君王之刃伤害，在地图和结算界面显示多人实时排行榜。\nTracks the Regent's peak forge level and King's Blade damage, with a live multiplayer leaderboard on the map and game-over screens.",
   "version": "1.0.1",
