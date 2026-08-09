@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
@@ -13,6 +14,7 @@ public static class MapLeaderboardView
 
     private static WeakReference<NMapScreen>? _activeScreen;
     private static bool _subscribed;
+    private static bool _isMultiplayerMode;
 
     public static void EnsureCreated(NMapScreen screen)
     {
@@ -69,23 +71,35 @@ public static class MapLeaderboardView
         screen.AddChildSafely(panel);
     }
 
-    public static void SetVisible(NMapScreen screen, bool visible)
+    public static void SetMode(NMapScreen screen, bool visible, bool isMultiplayer)
     {
         EnsureCreated(screen);
-        var panel = screen.GetNodeOrNull<PanelContainer>(PanelName);
-        if (panel == null)
-        {
-            return;
-        }
+        _isMultiplayerMode = isMultiplayer;
 
-        panel.Visible = visible;
-        if (visible)
+        var panel = screen.GetNodeOrNull<PanelContainer>(PanelName);
+        if (panel != null)
         {
-            Render(screen);
+            panel.Visible = visible;
         }
     }
 
-    public static void Render(NMapScreen screen)
+    public static void RenderSolo(NMapScreen screen, ScoreEntry? mine)
+    {
+        ReplaceRows(
+            screen,
+            new[] { MapLeaderboardModel.CreateSoloRow(mine, SwordArtText.CurrentScore) });
+    }
+
+    public static void RenderMultiplayer(NMapScreen screen)
+    {
+        ReplaceRows(
+            screen,
+            MapLeaderboardModel.CreateRows(
+                ScoreExchange.CurrentRanking,
+                SwordArtText.LocalPlayerSuffix));
+    }
+
+    private static void ReplaceRows(NMapScreen screen, IReadOnlyList<string> rowTexts)
     {
         var rows = screen.GetNodeOrNull<VBoxContainer>($"{PanelName}/{RowsPath}");
         if (rows == null)
@@ -99,9 +113,7 @@ public static class MapLeaderboardView
             child.QueueFree();
         }
 
-        foreach (var text in MapLeaderboardModel.CreateRows(
-                     ScoreExchange.CurrentRanking,
-                     SwordArtText.LocalPlayerSuffix))
+        foreach (var text in rowTexts)
         {
             var label = new Label
             {
@@ -115,6 +127,11 @@ public static class MapLeaderboardView
 
     private static void OnRankingChanged()
     {
+        if (!_isMultiplayerMode)
+        {
+            return;
+        }
+
         var activeScreen = _activeScreen;
         if (activeScreen == null)
         {
@@ -123,14 +140,15 @@ public static class MapLeaderboardView
 
         Callable.From(() =>
         {
-            if (!activeScreen.TryGetTarget(out var screen) ||
+            if (!_isMultiplayerMode ||
+                !activeScreen.TryGetTarget(out var screen) ||
                 !GodotObject.IsInstanceValid(screen) ||
                 !screen.IsOpen)
             {
                 return;
             }
 
-            Render(screen);
+            RenderMultiplayer(screen);
         }).CallDeferred();
     }
 }

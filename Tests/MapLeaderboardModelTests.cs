@@ -8,16 +8,16 @@ namespace sts2swordart.Tests;
 public sealed class MapLeaderboardModelTests
 {
     [Theory]
-    [InlineData(1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
     [InlineData(2, true)]
-    [InlineData(3, true)]
-    public void VisibilityRequiresMultiplePlayers(int playerCount, bool expected)
+    public void MapScorePanelShowsForAnyActiveRun(int playerCount, bool expected)
     {
         Assert.Equal(expected, MapLeaderboardModel.ShouldShow(playerCount));
     }
 
     [Fact]
-    public void RowsIncludeRankScoreAndProvidedLocalMarker()
+    public void MultiplayerRowsIncludeRankScoreAndProvidedLocalMarker()
     {
         var entries = new List<ScoreEntry>
         {
@@ -31,5 +31,24 @@ public sealed class MapLeaderboardModelTests
             rows,
             row => Assert.Equal("1. Alice (you)    321", row),
             row => Assert.Equal("2. Bob    123", row));
+    }
+
+    [Fact]
+    public void SoloRowShowsOnlyLabelAndCurrentTotal()
+    {
+        var entry = new ScoreEntry(
+            7,
+            "Alice",
+            321,
+            BestForge: 20,
+            BestHit: 40,
+            CombatCount: 2,
+            IsLocal: true);
+
+        var row = MapLeaderboardModel.CreateSoloRow(entry, "当前总分");
+
+        Assert.Equal("当前总分    321", row);
+        Assert.DoesNotContain("Alice", row);
+        Assert.DoesNotContain("1.", row);
     }
 }

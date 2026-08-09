@@ -32,26 +32,34 @@ public static class MapScreenOpenPatch
         {
             if (_runStateField?.GetValue(__instance) is not RunState runState)
             {
-                MapLeaderboardView.SetVisible(__instance, false);
+                MapLeaderboardView.SetMode(__instance, visible: false, isMultiplayer: false);
                 return;
             }
 
-            var isMultiplayer = MapLeaderboardModel.ShouldShow(runState.Players.Count);
-            MapLeaderboardView.SetVisible(__instance, isMultiplayer);
-            if (!isMultiplayer)
+            var showPanel = MapLeaderboardModel.ShouldShow(runState.Players.Count);
+            var isMultiplayer = ScoreExchange.IsMultiplayer(runState);
+            MapLeaderboardView.SetMode(__instance, showPanel, isMultiplayer);
+            if (!showPanel)
             {
                 return;
             }
 
-            ScoreExchange.EnsureListening(runState);
             TrackerRegistry.Bind(runState);
             var mine = ScoreEntryFactory.Build(runState);
+            if (!isMultiplayer)
+            {
+                ScoreExchange.StopListening();
+                MapLeaderboardView.RenderSolo(__instance, mine);
+                return;
+            }
+
+            ScoreExchange.EnsureListening(runState);
             if (mine != null)
             {
                 ScoreExchange.Broadcast(mine);
             }
 
-            MapLeaderboardView.Render(__instance);
+            MapLeaderboardView.RenderMultiplayer(__instance);
         });
     }
 }

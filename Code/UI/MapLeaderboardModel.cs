@@ -6,7 +6,13 @@ namespace sts2swordart.Ui;
 
 public static class MapLeaderboardModel
 {
-    public static bool ShouldShow(int playerCount) => playerCount > 1;
+    public static bool ShouldShow(int playerCount) => playerCount > 0;
+
+    public static string CreateSoloRow(ScoreEntry? entry, string label)
+    {
+        var total = entry?.Total ?? 0;
+        return $"{label}    {total.ToString(CultureInfo.InvariantCulture)}";
+    }
 
     public static IReadOnlyList<string> CreateRows(
         IReadOnlyList<ScoreEntry> ranking,

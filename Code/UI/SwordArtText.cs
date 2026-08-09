@@ -24,6 +24,8 @@ public static class SwordArtText
 
     public static string TotalScore => IsChinese ? "锻刃大赛 总积分" : "Sword Contest Score";
 
+    public static string CurrentScore => IsChinese ? "当前总分" : "Current Score";
+
     public static string BestForge => IsChinese ? "最大锻造层数" : "Peak Forge";
 
     public static string BestHit => IsChinese ? "单刀最高伤害" : "Best Blade Hit";
