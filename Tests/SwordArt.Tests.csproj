@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>sts2swordart.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    只链接不依赖游戏 API 的纯逻辑源码，这样测试项目完全不需要 sts2.dll。
+    Tracking/TrackerRegistry.cs 依赖游戏类型，故意不包含。
+  -->
+  <ItemGroup>
+    <Compile Include="..\Code\Scoring\*.cs" LinkBase="Linked\Scoring" />
+    <Compile Include="..\Code\Tracking\ScoreTracker.cs" LinkBase="Linked\Tracking" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>
