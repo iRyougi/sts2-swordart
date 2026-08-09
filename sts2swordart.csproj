@@ -3,6 +3,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <RootNamespace>sts2swordart</RootNamespace>
     <AssemblyName>sts2swordart</AssemblyName>
+    <Version>1.0.1</Version>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>

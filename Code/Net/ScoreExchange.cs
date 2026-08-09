@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Multiplayer;
@@ -10,45 +9,97 @@ using MegaCrit.Sts2.Core.Runs;
 namespace sts2swordart.Net;
 
 /// <summary>
-/// 多人下交换各自的成绩。每个客户端只统计自己，结算时广播一次，
-/// 等一小会儿收齐队友的，拼成排行榜。
-///
-/// 收不齐也不阻塞：超时后有几个算几个。
+/// Exchanges the latest score snapshot for every contestant and keeps the cache alive
+/// when the multiplayer transport disconnects before the game-over screen opens.
 /// </summary>
 public static class ScoreExchange
 {
-    /// <summary>等待队友成绩的最长时间。超时就用已收到的渲染。</summary>
     private const int CollectTimeoutMs = 2000;
-
     private const int PollIntervalMs = 100;
 
-    private static readonly Dictionary<ulong, ScoreEntry> _received = new();
-
-    /// <summary>已经挂上接收器的那个 NetService。退回主菜单再开局会换新实例，靠它判断要不要重新注册。</summary>
+    private static readonly ScoreExchangeSession _session = new();
     private static INetGameService? _listeningTo;
+    private static ulong? _runSeed;
 
-    /// <summary>注册接收器。幂等，整局都保持监听，免得队友比自己先发。</summary>
-    public static void EnsureListening()
+    public static event Action? RankingChanged
     {
+        add => _session.Changed += value;
+        remove => _session.Changed -= value;
+    }
+
+    public static IReadOnlyList<ScoreEntry> CurrentRanking => _session.Snapshot();
+
+    public static void EnsureListening(IRunState runState)
+    {
+        var runSeed = runState.Rng.Seed;
+        if (_runSeed != runSeed)
+        {
+            _session.Clear();
+            _runSeed = runSeed;
+        }
+
         var netService = GetNetService();
         if (netService == null || ReferenceEquals(netService, _listeningTo))
         {
             return;
         }
 
-        // 换了一局：旧的先摘掉，成绩也清空，别把上一局的数据带进来。
-        StopListening();
-
+        DetachListener();
         netService.RegisterMessageHandler<SwordArtScoreMessage>(OnReceived);
         _listeningTo = netService;
-        Log.Info("[swordart] 已开始监听队友成绩");
+        Log.Info("[swordart] Listening for teammate score snapshots");
     }
 
     public static void StopListening()
     {
+        DetachListener();
+        _runSeed = null;
+        _session.Clear();
+    }
+
+    public static void Broadcast(ScoreEntry entry)
+    {
+        var netService = GetNetService();
+        _session.Publish(entry, netService?.IsConnected == true, score => Send(netService!, score));
+    }
+
+    public static async Task<IReadOnlyList<ScoreEntry>> CollectAsync(
+        ScoreEntry? mine,
+        int expectedCount)
+    {
+        if (mine != null)
+        {
+            Broadcast(mine);
+        }
+
+        var netService = GetNetService();
+        var waited = 0;
+        while (_session.Count < expectedCount &&
+               netService?.IsConnected == true &&
+               waited < CollectTimeoutMs)
+        {
+            await Task.Delay(PollIntervalMs);
+            waited += PollIntervalMs;
+        }
+
+        if (_session.Count < expectedCount)
+        {
+            Log.Warn(
+                $"[swordart] Only received {_session.Count}/{expectedCount} scores; using cached ranking");
+        }
+
+        return _session.Snapshot();
+    }
+
+    public static bool IsMultiplayer(IRunState? runState)
+    {
+        return runState != null && runState.Players.Count > 1;
+    }
+
+    private static void DetachListener()
+    {
         if (_listeningTo == null)
         {
-            _received.Clear();
             return;
         }
 
@@ -58,22 +109,14 @@ public static class ScoreExchange
         }
         catch (Exception e)
         {
-            Log.Warn($"[swordart] 注销消息接收器失败: {e.Message}");
+            Log.Warn($"[swordart] Failed to unregister score handler: {e.Message}");
         }
 
         _listeningTo = null;
-        _received.Clear();
     }
 
-    /// <summary>把自己的成绩广播出去。</summary>
-    public static void Broadcast(ScoreEntry entry)
+    private static void Send(INetGameService netService, ScoreEntry entry)
     {
-        var netService = GetNetService();
-        if (netService == null)
-        {
-            return;
-        }
-
         try
         {
             netService.SendMessage(new SwordArtScoreMessage
@@ -88,63 +131,26 @@ public static class ScoreExchange
         }
         catch (Exception e)
         {
-            Log.Warn($"[swordart] 广播成绩失败: {e.Message}");
+            Log.Warn($"[swordart] Failed to broadcast score: {e.Message}");
         }
-    }
-
-    /// <summary>
-    /// 等待收齐 <paramref name="expectedCount"/> 份成绩，或超时。
-    /// 返回按总分从高到低排好的榜单。
-    /// </summary>
-    /// <param name="mine">本地玩家的成绩。本地玩家不是储君时为 null——他不参赛，但照样能看榜。</param>
-    /// <param name="expectedCount">这局里储君玩家的数量。</param>
-    public static async Task<IReadOnlyList<ScoreEntry>> CollectAsync(ScoreEntry? mine, int expectedCount)
-    {
-        if (mine != null)
-        {
-            _received[mine.NetId] = mine;
-        }
-
-        var waited = 0;
-        while (_received.Count < expectedCount && waited < CollectTimeoutMs)
-        {
-            await Task.Delay(PollIntervalMs);
-            waited += PollIntervalMs;
-        }
-
-        if (_received.Count < expectedCount)
-        {
-            Log.Warn($"[swordart] 只收到 {_received.Count}/{expectedCount} 份成绩，按已有的出榜");
-        }
-
-        return _received.Values
-            .OrderByDescending(e => e.Total)
-            .ThenByDescending(e => e.BestHit)
-            .ToList();
-    }
-
-    /// <summary>当前 run 是不是多人局。</summary>
-    public static bool IsMultiplayer(IRunState? runState)
-    {
-        return runState != null && runState.Players.Count > 1;
     }
 
     private static void OnReceived(SwordArtScoreMessage message, ulong senderId)
     {
         try
         {
-            _received[message.NetId] = new ScoreEntry(
+            _session.Receive(new ScoreEntry(
                 message.NetId,
                 message.PlayerName,
                 message.Total,
                 message.BestForge,
                 message.BestHit,
                 message.CombatCount,
-                IsLocal: false);
+                IsLocal: false));
         }
         catch (Exception e)
         {
-            Log.Warn($"[swordart] 处理队友成绩失败: {e.Message}");
+            Log.Warn($"[swordart] Failed to process teammate score: {e.Message}");
         }
     }
 

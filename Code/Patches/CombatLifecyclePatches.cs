@@ -8,19 +8,17 @@ using sts2swordart.Tracking;
 
 namespace sts2swordart.Patches;
 
-/// <summary>战斗开始：绑定 tracker 并起一个新的小局。</summary>
 [HarmonyPatch(typeof(Hook), nameof(Hook.BeforeCombatStart))]
 public static class BeforeCombatStartPatch
 {
     [HarmonyPrefix]
     public static void Prefix(IRunState runState, ICombatState? combatState)
     {
-        PatchGuard.Run("战斗开始", () =>
+        PatchGuard.Run("combat start", () =>
         {
-            // 非储君玩家自己不计分，但要能看到队友的排行榜，所以照样监听。
             if (ScoreExchange.IsMultiplayer(runState))
             {
-                ScoreExchange.EnsureListening();
+                ScoreExchange.EnsureListening(runState);
             }
 
             TrackerRegistry.Bind(runState)?.BeginCombat();
@@ -28,14 +26,13 @@ public static class BeforeCombatStartPatch
     }
 }
 
-/// <summary>战斗结束：沉淀本场记录并落盘。</summary>
 [HarmonyPatch(typeof(Hook), nameof(Hook.AfterCombatEnd))]
 public static class AfterCombatEndPatch
 {
     [HarmonyPrefix]
     public static void Prefix(IRunState runState, ICombatState? combatState, CombatRoom room)
     {
-        PatchGuard.Run("战斗结束", () =>
+        PatchGuard.Run("combat end", () =>
         {
             var tracker = TrackerRegistry.Current;
             if (tracker == null)
@@ -45,6 +42,17 @@ public static class AfterCombatEndPatch
 
             tracker.EndCombat(runState.TotalFloor);
             TrackerRegistry.Persist();
+
+            if (!ScoreExchange.IsMultiplayer(runState))
+            {
+                return;
+            }
+
+            var mine = ScoreEntryFactory.Build(runState);
+            if (mine != null)
+            {
+                ScoreExchange.Broadcast(mine);
+            }
         });
     }
 }
